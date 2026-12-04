@@ -1711,8 +1711,8 @@ function dibujaSeleccion(g) {
       if (s.ok) { rect(g, px, py + 4, pw, 14, '#00000088'); escribe(g, '¡LISTO!', px + pw / 2, py + 8, { col: DEGRADADO.verde, alinea: 'centro' }); }
       escribe(g, p.nombre, tx, py + ph + 10, { esc: anchoTexto(p.nombre, 2) > pw ? 1 : 2, col: DEGRADADO[p.tema], alinea: al, sombra: true });
       escribe(g, parte(p.apodo, pw)[0], tx, py + ph + 28, { col, alinea: al });
-      escribe(g, 'H: ' + p.especial, tx, py + ph + 40, { col: '#ffe066', alinea: al });
-      escribe(g, 'J: ' + p.super, tx, py + ph + 51, { col: '#ffe066', alinea: al });
+      escribe(g, ({ teclado: 'H', mando: 'X', tactil: 'ESPEC.' })[CONTROL()] + ': ' + p.especial, tx, py + ph + 40, { col: '#ffe066', alinea: al });
+      escribe(g, ({ teclado: 'J', mando: 'Y', tactil: 'SÚPER' })[CONTROL()] + ': ' + p.super, tx, py + ph + 51, { col: '#ffe066', alinea: al });
     } else {
       escribe(g, '?', px + pw / 2, py + 50, { esc: 6, col: '#ffffff33', alinea: 'centro' });
       escribe(g, BLOQUEADOS[s.i - PERSONAJES.length], tx, py + ph + 10, { esc: 2, col: '#8a8aa8', alinea: al });
