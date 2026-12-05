@@ -20,8 +20,9 @@ const Mandos = (() => {
   const toques = new Set();   // toques desde el último paso (un toque muy rápido no se pierde aunque ya se haya soltado)
   let hayMando = false;
 
+  let alPulsarMando = () => {};
   function leeMandos(v) {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : [];
+    const pads = window.__androidPads || (navigator.getGamepads ? [...navigator.getGamepads()].filter(p => p && p.connected) : []);
     hayMando = pads.length > 0;
     pads.slice(0, 2).forEach((p, n) => {
       const T = TECLAS[n];
@@ -31,6 +32,7 @@ const Mandos = (() => {
       if (y < -0.6) v.add(T.arr); if (y > 0.6) v.add(T.aba);
       if (p.buttons[9]?.pressed) { v.add('Enter'); v.add('KeyP'); }   // START: aceptar en los menús, pausa en la pelea
       if (p.buttons[8]?.pressed) v.add('Escape');                     // SELECT: volver
+      if (p.buttons.some(b => b.pressed) || p.axes.some(a => Math.abs(a) > 0.5)) alPulsarMando();
     });
   }
 
@@ -133,13 +135,31 @@ const Mandos = (() => {
     } else if (document.exitFullscreen) document.exitFullscreen();
   }
 
-  const esTactil = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('tactil');
-  if (esTactil) addEventListener('DOMContentLoaded', montaTactil);
+  // ¿Pantalla táctil de verdad? Las teles con Android (Fire TV / Fire Stick, Android TV...) dicen que sí aunque no lo sean,
+  // así que en la tele nunca salen los botones de la pantalla. ?tactil los fuerza y ?mando los quita.
+  const params = new URLSearchParams(location.search);
+  const esTele = /\bAFT|Fire ?TV|Android ?TV|GoogleTV|SMART-?TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|CrKey|AppleTV|HbbTV|NetCast|Viera|Roku/i.test(navigator.userAgent);
+  const pareceMovil = matchMedia('(pointer: coarse)').matches && (navigator.maxTouchPoints || 0) > 0;
+  let esTactil = !params.has('mando') && (params.has('tactil') || (pareceMovil && !esTele));
+  let montado = false;
+  function muestraTactil(si) {
+    esTactil = si;
+    if (si && !montado) { montado = true; montaTactil(); }
+    const capa = document.getElementById('tactil'), girar = document.getElementById('girar');
+    if (capa) capa.style.display = si ? '' : 'none';
+    if (girar) girar.style.visibility = si ? '' : 'hidden';
+    if (!si) { tactil.clear(); document.querySelectorAll('#tactil .on').forEach(b => b.classList.remove('on')); }
+  }
+  if (esTactil) addEventListener('DOMContentLoaded', () => muestraTactil(true));
+  // Si se juega con mando o teclado, los botones de la pantalla se esconden; si alguien toca la pantalla, vuelven
+  addEventListener('keydown', () => { if (esTactil && !params.has('tactil')) muestraTactil(false); });
+  addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !esTactil && !esTele && !params.has('mando')) muestraTactil(true); }, true);
+  alPulsarMando = () => { if (esTactil && !params.has('tactil')) muestraTactil(false); };   // se ha pulsado algo en un mando
   // en el móvil no se mueve ni se hace zoom la página
   addEventListener('touchmove', e => e.preventDefault(), { passive: false });
   // el sonido arranca con el primer toque o botón del mando
   addEventListener('pointerdown', () => { if (typeof iniciaAudio === 'function') iniciaAudio(); });
   addEventListener('gamepadconnected', () => { hayMando = true; });
 
-  return { actualiza, get dedos() { return [...tactil]; }, get tactil() { return esTactil; }, get hayMando() { return hayMando; } };
+  return { actualiza, get dedos() { return [...tactil]; }, get tactil() { return esTactil; }, get hayMando() { return hayMando; }, get tele() { return esTele; } };
 })();

@@ -50,13 +50,18 @@ const ATAQUES = {
 // ---------------------------------------------------------------------
 const teclas = new Set(), pulsadas = new Set();
 const SIN_SCROLL = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Slash'];
+// El mando a distancia de la tele (Fire TV...) a veces manda las teclas sin "code", o con nombres propios
+const TECLA_TELE = { MediaPlayPause: 'KeyP', MediaPlay: 'KeyP', MediaPause: 'KeyP', GoBack: 'Escape', BrowserBack: 'Escape', Select: 'Enter', Accept: 'Enter' };
+const TECLA_KEY = { ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight', Enter: 'Enter', ' ': 'Space', Escape: 'Escape', Backspace: 'Backspace' };
+const codigoTecla = e => TECLA_TELE[e.key] || e.code || TECLA_KEY[e.key] || ({ 13: 'Enter', 23: 'Enter', 4: 'Escape', 179: 'KeyP' })[e.keyCode] || e.key;
 addEventListener('keydown', e => {
-  if (SIN_SCROLL.includes(e.code)) e.preventDefault();
-  if (!e.repeat) pulsadas.add(e.code);
-  teclas.add(e.code);
+  const c = codigoTecla(e);
+  if (SIN_SCROLL.includes(c) || TECLA_TELE[e.key]) e.preventDefault();
+  if (!e.repeat) pulsadas.add(c);
+  teclas.add(c);
   iniciaAudio();
 });
-addEventListener('keyup', e => teclas.delete(e.code));
+addEventListener('keyup', e => teclas.delete(codigoTecla(e)));
 addEventListener('blur', () => teclas.clear());
 
 const MANDOS = [
@@ -71,7 +76,7 @@ function leeMando(m) {
 function mezcla(a, b) { const r = {}; for (const k in a) r[k] = a[k] || b[k]; return r; }
 const NADA = (() => { const r = {}; for (const k in MANDOS[0]) { r[k] = false; r[k + 'P'] = false; } return r; })();
 // textos de ayuda según con qué se juega
-const CONTROL = () => (Mandos.tactil ? 'tactil' : Mandos.hayMando ? 'mando' : 'teclado');
+const CONTROL = () => (Mandos.hayMando ? 'mando' : Mandos.tactil ? 'tactil' : Mandos.tele ? 'mando' : 'teclado');
 const PULSA = () => ({ tactil: 'TOCA PUÑO', mando: 'PULSA A', teclado: 'PULSA ENTER' })[CONTROL()];
 const AYUDA_MENU = () => ({ tactil: 'CRUCETA ELEGIR · PUÑO ACEPTAR · X VOLVER', mando: 'CRUCETA ELEGIR · A ACEPTAR · B VOLVER', teclado: 'FLECHAS ELEGIR · F O ENTER ACEPTAR · G VOLVER' })[CONTROL()];
 const confirmar = () => ['Enter', 'Space', 'KeyF', 'Comma'].some(c => pulsadas.has(c));
