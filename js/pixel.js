@@ -245,6 +245,7 @@ const DEGRADADO = {
   hielo: ['#ffffff', '#d8f6ff', '#a8e6ff', '#6fcfff', '#3fa9f5', '#2a7bd6', '#1d4fa8'],
   rosa: ['#ffffff', '#ffd6ec', '#ffa6d2', '#ff6fb5', '#f7258a', '#c7106a', '#8f0b4f'],
   verde: ['#ffffff', '#e2ffc8', '#bff59a', '#8fe36a', '#5cc94a', '#3aa03a', '#26732c'],
+  sangre: ['#ffd0c0', '#ff8a70', '#ff3a2a', '#e01010', '#b00808', '#800404', '#500202'],
   gris: ['#ffffff', '#f0f0f0', '#dcdcdc', '#c4c4c4', '#a8a8a8', '#8c8c8c', '#707070'],
 };
 

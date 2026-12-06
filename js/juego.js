@@ -509,8 +509,10 @@ class Luchador {
       }
       case 'especial': case 'super': return ['lanza', this.t < 8 ? 0 : 1];
       case 'golpe': return ['golpe', this.t < 7 ? 0 : 1];
-      case 'ko': return [this.enSuelo && this.t > 4 ? 'tumbado' : 'golpe', 0];
-      case 'gana': return ['gana', Math.floor(this.t / 12) % 2];
+      case 'ko': if (Cumple.de(p)) return [this.enSuelo && this.t > 4 ? 'cumpleTumbado' : 'cumpleKo', 0];
+        return [this.enSuelo && this.t > 4 ? 'tumbado' : 'golpe', 0];
+      case 'gana': if (Cumple.de(p)) return ['cumpleGana', Math.floor(this.t / 30) % 3];
+        return ['gana', Math.floor(this.t / 12) % 2];
       case 'escala': return ['escala', Math.floor(this.tAnim / 10) % 2];
       case 'calvo': return ['calvo', 0];
       case 'patines': return this.t < 14 ? ['lanza', 0] : ['quieto', 0];
@@ -635,6 +637,71 @@ function bolaFuego(x, y, max, retraso = 0, cols = ['#ffffff', '#fff3a0', '#ffb70
 // Destello de toda la pantalla
 function destello(col = '#ffffff', t = 10) { J.flash = { col, t, max: t }; }
 function texto(txt, x, y, col = '#ffffff', esc = 1) { J.textos.push({ txt, x, y, col, esc, vida: 50 }); }
+// ---------------------------------------------------------------------
+//  Fatalities: al que pierde el combate (si tiene, de momento Dani) lo rematan con una animación
+//  sacada de su vídeo (herramientas/dani_fatalities.py). Prueba: ?demo=pelea&fatal=1 (o fatal=hielo, lanza...)
+// ---------------------------------------------------------------------
+const FATAL_W = 320, FATAL_H = 184, FATAL_OX = 160, FATAL_OY = 170, FATAL_PASO = 6, FATAL_ESPERA = 70;
+const Fatality = {
+  hojas: {},
+  hoja(id) {
+    if (typeof FATAL_DATOS === 'undefined' || !FATAL_DATOS[id]) return null;
+    if (!this.hojas[id]) { const im = new Image(); im.src = (typeof RUTA_SPRITES !== 'undefined' ? RUTA_SPRITES : 'sprites/') + id + '_fatal.png'; this.hojas[id] = im; }
+    return this.hojas[id];
+  },
+  empieza(perd, gan) {
+    const datos = typeof FATAL_DATOS !== 'undefined' && FATAL_DATOS[perd.p.id];
+    if (!datos || !this.hoja(perd.p.id)) return;
+    const nombres = Object.keys(datos.clips), pedido = typeof params !== 'undefined' && params.get('fatal');
+    const clip = nombres.includes(pedido) ? pedido : pick(nombres);
+    // el que remata viene de su lado (en el vídeo el brazo entra por la derecha)
+    J.fatal = { f: perd, clip, datos: datos.clips[clip], columnas: datos.columnas, t: -40, x: this.centro(perd), espejo: gan.x < perd.x };
+    anuncio('¡FATALITY!', DEGRADADO.sangre); SONIDO.voz(); destello('#400000', 20);
+  },
+  // dónde queda el centro del cuerpo tumbado: el sprite tumbado es el de golpe girado 90 grados sobre los pies,
+  // así que el cuerpo (unos 131 de alto) queda tendido hacia atrás desde f.x
+  centro(f) { return Math.max(60, Math.min(MUNDO - 60, f.x - f.mira * 61 * (f.p.escala || 1))); },
+  sigue() { const F = J.fatal; return !!F && F.t < F.datos.fotos.length * FATAL_PASO + FATAL_ESPERA; },
+  paso() {
+    const F = J.fatal; if (!F) return;
+    F.t++;
+    if (F.t === 40) texto(F.datos.texto, F.x, SUELO - 150, '#ff3a2a', 3);   // cuando ya se ha ido el cartel de FATALITY
+    const n = F.datos.fotos.length;
+    if (F.t > 0 && F.t % (FATAL_PASO * 3) === 0 && F.t < n * FATAL_PASO) { SONIDO.fuerte(); J.temblor = Math.max(J.temblor, 6); }
+    if (F.t === n * FATAL_PASO - FATAL_PASO * 4) { SONIDO.boom(); J.temblor = 16; chispasSueltas(F.x, SUELO - 60, { hielo: ['#ffffff', '#d8f6ff', '#6fcfff'], rayo: ['#ffffff', '#bfefff', '#6fcfff'], portal: ['#8a3ad8', '#c08aff', '#2a1040'] }[F.clip] || ['#e01010', '#b00808', '#ff3a2a'], 60, 4, 2); }
+  },
+  dibuja(g, cam) {
+    const F = J.fatal, im = this.hoja(F.f.p.id);
+    if (!im || !im.complete || !im.naturalWidth) return false;
+    if (F.t < 0) return false;   // mientras sale el cartel, sigue tumbado
+    const i = F.datos.fotos[Math.min(F.datos.fotos.length - 1, Math.floor(F.t / FATAL_PASO))];
+    const r = Math.floor(i / F.columnas), q = i % F.columnas, x = Math.round(F.x - cam), y = SUELO;
+    g.save(); g.translate(x, y); if (F.espejo) g.scale(-1, 1);
+    g.drawImage(im, q * FATAL_W, r * FATAL_H, FATAL_W, FATAL_H, -FATAL_OX, -FATAL_OY, FATAL_W, FATAL_H);
+    g.restore();
+    return true;
+  },
+};
+// Cumpleaños: el 6 de diciembre (o con ?cumple=1) Dani lleva sus posturas de fiesta y hay confeti
+const CONFETI = ['#ff3a6a', '#ffe066', '#3ad0ff', '#7aff6a', '#c86aff', '#ff9f1c', '#ffffff'];
+const Cumple = {
+  dias: { dani: [11, 6] },   // mes (0 = enero) y día
+  de(p) {
+    const d = this.dias[p.id]; if (!d) return false;
+    const hoy = new Date();
+    return (hoy.getMonth() === d[0] && hoy.getDate() === d[1]) || new URLSearchParams(location.search).has('cumple');
+  },
+  confeti(x, n = 30) {   // cae despacio desde arriba, meciéndose
+    for (let i = 0; i < n; i++) J.part.push({ x: x + (Math.random() - 0.5) * 300, y: -10 - Math.random() * 30, vx: (Math.random() - 0.5) * 0.6, vy: Math.random(), vida: 200 + Math.random() * 80, col: pick(CONFETI), tam: Math.random() < 0.5 ? 3 : 2, confeti: true });
+  },
+  intro() {
+    const l = J.luch.find(l => this.de(l.p)); if (!l) return;
+    if (J.faseT === 20) { anuncio(`¡FELIZ CUMPLE, ${l.p.nombre}!`, DEGRADADO.oro); SONIDO.voz(); }
+    if (J.faseT === 20 || J.faseT === 45) this.confeti(J.cam + ANCHO / 2, 40);
+  },
+  gana(g) { if (this.de(g.p) && J.faseT % 25 === 0 && J.faseT < 200) this.confeti(g.x, 20); },
+};
+
 function anuncio(txt, col = DEGRADADO.oro) { J.anuncio = { txt, col, t: 0 }; }
 
 // ---------------------------------------------------------------------
@@ -824,7 +891,7 @@ function actualizaProyectiles() {
 }
 
 function actualizaEfectos() {
-  for (const p of J.part) { p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.vx *= 0.97; p.vida--; if (p.y > SUELO + 2) { p.y = SUELO + 2; p.vy *= -0.3; } }
+  for (const p of J.part) { p.x += p.vx + (p.confeti ? Math.sin(p.vida * 0.15) * 0.6 : 0); p.y += p.vy; p.vy = p.confeti ? Math.min(0.9, p.vy + 0.04) : p.vy + 0.12; p.vx *= 0.97; p.vida--; if (p.y > SUELO + 2) { p.y = SUELO + 2; p.vy *= -0.3; } }
   J.part = J.part.filter(p => p.vida > 0);
   for (const t of J.textos) { t.y -= 0.5; t.vida--; }
   J.textos = J.textos.filter(t => t.vida > 0);
@@ -909,7 +976,7 @@ function empiezaRonda() {
   J.luch.forEach(l => l.reset());
   if (J.tipo === 'batalla') J.luch.forEach(l => { l.vida = l.vidaRoja = Batalla.vidaInicial(l.p.id); });   // los ganadores arrastran su vida
   J.proj = []; J.clones = []; J.part = []; J.textos = []; J.chispas = []; J.polvo = []; J.carteles = []; J.ondas = []; J.flash = null; J.bolas = []; J.disco = null; J.cajas = []; J.cajaT = 240;
-  J.tiempo = 60; J.fase = 'intro'; J.faseT = 0; J.ganador = -1; J.superFlash = null; J.parada = 0;
+  J.tiempo = 60; J.fase = 'intro'; J.faseT = 0; J.ganador = -1; J.superFlash = null; J.parada = 0; J.fatal = null;
   J.cam = (MUNDO - ANCHO) / 2;
   anuncio(J.tipo === 'batalla' ? `COMBATE ${J.bat.combate}` : `RONDA ${J.ronda}`);
   SONIDO.voz();
@@ -948,6 +1015,7 @@ function paso() {
     case 'vs': if (J.faseT > 130 || (J.faseT > 30 && confirmar())) empiezaPartida(); break;
     case 'intro':
       J.luch.forEach(l => l.actualiza(NADA, rivalDe(l)));
+      Cumple.intro();
       if (J.faseT === 70) { anuncio('¡A LUCHAR!', DEGRADADO.fuego); SONIDO.voz(); }
       if (J.faseT >= 95) vaA('pelea');
       break;
@@ -966,6 +1034,8 @@ function paso() {
       }
       break;
     case 'ko':
+      Fatality.paso();
+      if (J.ganador >= 0 && J.luch[J.ganador]) Cumple.gana(J.luch[J.ganador]);
       if (J.faseT >= 60 || J.faseT % 3 === 0) { // cámara lenta al principio
         J.luch.forEach(l => l.actualiza(NADA, rivalDe(l)));
         actualizaProyectiles();
@@ -977,11 +1047,13 @@ function paso() {
           J.victorias[J.ganador]++;
           g.cambia('gana'); g.vx = 0;
           anuncio(`¡GANA ${g.p.nombre}!`);
+          if (J.tipo !== 'batalla' && J.victorias[J.ganador] >= 2) Fatality.empieza(rivalDe(g), g);
           // Tere tenía una inmobiliaria: al ganar, cartel de VENDIDO junto al rival
           if (g.p.id === 'tere') { const perd = rivalDe(g); J.carteles.push({ x: perd.x + perd.mira * -6, y: -40, txt: 'VENDIDO' }); }
         } else anuncio('¡EMPATE!');
       }
       if (J.faseT === 210 && J.tipo === 'batalla') { Batalla.resultado(J.ganador); break; }   // en la batalla, un solo asalto
+      if (J.faseT === 210 && Fatality.sigue()) J.faseT--;   // se espera a que acabe la fatality
       if (J.faseT === 210) {
         if (J.victorias[0] >= 2 || J.victorias[1] >= 2) {
           const antes = PERSONAJES.filter(q => q.secreto && Desbloqueo.abierto(q)); Desbloqueo.suma();
@@ -1129,13 +1201,15 @@ function pasoEscenario() {
 //  DIBUJO
 // =====================================================================
 function dibujaLuchador(g, f, cam, alfa = 1) {
+  if (J.fatal && J.fatal.f === f && Fatality.dibuja(g, cam)) return;
   const [nombre, fr] = f.fotograma ? f.fotograma() : ['anda', Math.floor(f.tAnim / 4) % 6];
   const blanco = f.flash > 0 && f.flash % 4 < 2;
   const spr = sprite(f.p, nombre, fr, blanco);
   let x = Math.round(f.x - cam), y = Math.round(f.y);
   if (f.tiembla > 0 && J.parada > 0) x += (J.frames % 2 ? 1 : -1);
   if (f.p.nervioso && f.estado === 'quieto' && J.frames % 6 < 3) x += 1;
-  const ox = nombre === 'tumbado' ? SPR_OX + 20 : SPR_OX;
+  // el tumbado del cumple lleva el origen en medio del cuerpo: se corre para quedar donde el tumbado normal
+  const ox = nombre === 'tumbado' ? SPR_OX + 20 : nombre === 'cumpleTumbado' ? SPR_OX + Math.round(61 * (f.p.escala || 1)) : SPR_OX;
   // Salva invisible: apenas un brillo en el aire (parpadea cuando está a punto de volver)
   if (f.invisible > 0) alfa *= f.invisible < 45 && f.invisible % 6 < 3 ? 0.5 : 0.08;
   g.save();
@@ -1830,7 +1904,9 @@ if (params.get('desbloquear')) Desbloqueo.forzado = true;   // solo para pruebas
 if (params.get('j1')) J.sel[0].i = +params.get('j1');
 if (params.get('j2')) J.sel[1].i = +params.get('j2');
 if (params.get('fondo')) { J.escenario = +params.get('fondo'); Escenario.elige(J.escenario); }
-if (J.demo === 'pelea') { empiezaPartida(); if (params.get('lleno')) J.luch.forEach((l, i) => { if (params.get('lleno') !== '2' || i === 0) l.energia = 100; }); }
+if (J.demo === 'pelea') { empiezaPartida();
+  // prueba de fatality: último asalto y Dani con un hilo de vida
+  if (params.get('fatal')) { J.victorias = [1, 1]; J.luch.forEach(l => { if (FATAL_DATOS[l.p.id]) l.vida = l.vidaRoja = 1; }); } if (params.get('lleno')) J.luch.forEach((l, i) => { if (params.get('lleno') !== '2' || i === 0) l.energia = 100; }); }
 else if (J.demo === 'select') vaA('select');
 else if (J.demo === 'vs') vaA('vs');
 else if (J.demo === 'escenario') vaA('escenario');
